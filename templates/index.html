@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quizes</title>
+    <meta name="apple-mobile-web-app-title" content="Quizes">
+    <link rel="icon" href="/static/icon.svg">
+    <link rel="apple-touch-icon" href="/static/icon-180.png">
+    <script src="/static/lib/socket.io-4.7.2.min.js"></script>
+    <script src="/language.js"></script>
+    <script src="/static/lang.js"></script>
+    <script src="/static/lib/sortable-1.15.0.min.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; background-color: #f0f8ff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; background-size: cover; background-position: center; background-attachment: fixed; transition: background-image 0.5s ease;}
+        .screen { flex: 1; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 20px; width: 100%; height: 100%; }
+        
+        .glass-panel { background: rgba(255,255,255,0.95); padding: 25px; border-radius: 25px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); backdrop-filter: blur(10px); }
+        
+        h1 { color: white !important; margin: 0 0 20px 0; text-shadow: 0 2px 5px rgba(0,0,0,0.3); -webkit-text-stroke: 1px #1565c0; }
+        
+        input { padding: 15px; width: 100%; margin: 10px 0; border: 2px solid #ddd; border-radius: 15px; font-size: 1.2em; text-align: center; transition: 0.3s;}
+        .btn-start { padding: 15px 50px; background: #2196f3; color: white; border: none; border-radius: 50px; font-size: 1.2em; font-weight: bold; width: 100%; margin-top: 10px; box-shadow: 0 5px 15px rgba(33, 150, 243, 0.4); }
+        
+        .btn-start:disabled { background: #b0bec5; box-shadow: none; }
+        #game-info { color: #555; font-weight: bold; margin-bottom: 10px; }
+        #error-msg { color: #d32f2f; font-weight: bold; margin-top: 10px; min-height: 20px; font-size: 0.9em;}
+        #avatar-label { font-weight: bold; color: #555; margin-top: 20px; display: block; text-align: left; margin-left: 10px;}
+        #avatar-container { display: flex; overflow-x: auto; gap: 15px; padding: 10px; margin-bottom: 20px; scrollbar-width: none; }
+        .avatar-option { width: 80px; height: 80px; flex-shrink: 0; border-radius: 50%; border: 3px solid #eee; transition: transform 0.2s, border-color 0.2s; object-fit: cover; }
+        .avatar-option.selected { border-color: #4caf50; border-width: 5px; transform: scale(1.15); box-shadow: 0 5px 15px rgba(76, 175, 80, 0.4); }
+
+        #game-content { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding-bottom: 80px;}
+        #q-image { display: none; max-width: 100%; max-height: 30vh; object-fit: contain; border-radius: 15px; margin: 0 auto 12px; }
+        #offline-bar { display: none; position: fixed; top: 0; left: 0; width: 100%; padding: 8px; background: #d32f2f; color: white; text-align: center; font-weight: bold; z-index: 2000; }
+        /* Used when the game runs on a phone: its screen is too small for everyone to read. */
+        #q-text { display: none; margin: 0 0 14px; padding: 14px; background: white; border-radius: 15px; font-size: 1.3em; text-align: center; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; flex-shrink: 0; }
+        .ans-btn.with-text { font-size: 1.15em; padding: 8px; overflow: hidden; overflow-wrap: anywhere; }
+        #buttons-grid { display: none; width: 100%; height: 100%; min-height: 0; flex: 1; gap: 10px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+        .grid-4 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+        .grid-3 { display: grid; grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+        .grid-5, .grid-6 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; }
+        .ans-btn { border: none; border-radius: 20px; font-size: 2em; font-weight: 800; color: white; transition: 0.2s; position: relative;}
+        .ans-btn:active { transform: scale(0.95); }
+        .c-0 { background: #ef5350; } .c-1 { background: #42a5f5; } .c-2 { background: #ffee58; color:#444;} .c-3 { background: #66bb6a; } .c-4 { background: #ab47bc; } .c-5 { background: #ff7043; }
+        .ans-btn.selected { border: 6px solid white; opacity: 1 !important; transform: scale(0.95); box-shadow: 0 0 15px black;}
+        .ans-btn.dim-other { opacity: 0.4; }
+
+        #sort-list { display: none; flex-direction: column; gap: 10px; width: 100%; height: 100%; overflow-y: auto; padding: 5px;}
+        .sort-item { background: white; color: #333; padding: 20px; border-radius: 15px; font-size: 1.5em; font-weight: bold; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.1); touch-action: none; border: 2px solid #ddd; user-select: none; }
+        .sort-handle { color: #aaa; font-size: 1.5em; cursor: grab; padding: 10px; }
+        .sort-ghost { opacity: 0.4; background: #e3f2fd; border: 2px dashed #2196f3; }
+
+        #text-input-container { display: none; width: 100%; text-align: center; margin-top: auto; margin-bottom: auto;}
+        #text-ans { width: 90%; font-size: 1.5em; padding: 20px; border-radius: 15px; border: 3px solid #ccc; text-align: center;}
+        #send-btn { position: fixed; bottom: 5%; left: 50%; transform: translateX(-50%); width: 80%; padding: 18px; background: #222; color: white; font-weight: bold; font-size: 1.3em; border: 3px solid white; border-radius: 50px; display: none; z-index: 100; box-shadow: 0 10px 20px rgba(0,0,0,0.4); }
+        
+        #result-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; justify-content: center; font-size: 3em; font-weight: 900; color: white; z-index: 1000; text-align: center; }
+        .win { background-color: #66bb6a; } .lose { background-color: #ef5350; } .timeout { background-color: #333; } .almost { background-color: #ff9800; }
+        .score-info { font-size: 0.4em; background: rgba(0,0,0,0.2); padding: 10px 25px; border-radius: 30px; margin-top: 20px;}
+        .correct-ans-info { font-size: 0.3em; margin-top: 10px; font-weight: normal; }
+        
+        #prepare-screen { background:#6a1b9a; color:white; }
+        .pulse-text { font-size: 2.2em; font-weight: 900; animation: pulse 0.5s infinite alternate; text-align: center; line-height: 1.2; padding: 0 20px;}
+        
+        #podium-screen-phone { background: #311b92; color: white; }
+        .podium-text { font-size: 4em; font-weight: 900; margin-bottom: 20px; animation: pulse 0.5s infinite alternate; }
+        .rank-number { font-size: 6em; font-weight: 900; color: #ffeb3b; text-shadow: 0 0 20px rgba(0,0,0,0.5); display: none;}
+        .rank-label { font-size: 2em; display: none; }
+        @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.1); } }
+    </style>
+</head>
+<body>
+    <div id="offline-bar" data-t>Connection lost, reconnecting...</div>
+    <div id="login-area" class="screen" style="display:flex;">
+        <div class="glass-panel">
+            <h1>QUIZES</h1>
+            <div id="game-info"></div>
+            <input type="number" id="pin" placeholder="PIN" data-t-placeholder="PIN" style="display:none;">
+            <input type="text" id="nickname" placeholder="Nickname" data-t-placeholder="Nickname" maxlength="20">
+            <div id="error-msg"></div>
+            <button id="join-btn" class="btn-start" onclick="joinGame()" data-t>JOIN</button>
+        </div>
+    </div>
+    
+    <div id="lobby-wait" class="screen"><div class="glass-panel"><h2 data-t>Welcome!</h2><div id="avatar-container"></div></div></div>
+    <div id="prepare-screen" class="screen"><div class="pulse-text" data-t>GET READY...</div></div>
+
+    <div id="game-area" class="screen" style="position: relative;">
+        <div id="wait-msg" style="font-size:1.5em; color:#fff; background:rgba(0,0,0,0.5); padding:10px 20px; border-radius:20px; margin-bottom: 20px;" data-t>Look at the screen...</div>
+        <div id="game-content">
+            <h2 id="q-text"></h2>
+            <img id="q-image" alt="">
+            <div id="buttons-grid"></div>
+            <div id="sort-list"></div>
+            <div id="text-input-container"><input type="text" id="text-ans" placeholder="Type your answer..." data-t-placeholder="Type your answer..."></div>
+        </div>
+        <button id="send-btn" onclick="submitAnswer()" data-t>SEND</button>
+    </div>
+
+    <div id="result-overlay"><div id="res-text">RESULT</div><div id="res-score" class="score-info">+0 pts</div><div id="res-correct" class="correct-ans-info"></div></div>
+
+    <div id="podium-screen-phone" class="screen">
+        <div id="podium-msg" class="podium-text" data-t>PODIUM</div>
+        <div id="rank-display" class="rank-number">1</div>
+        <div id="rank-lbl" class="rank-label" data-t>PLACE</div>
+    </div>
+
+    <script>
+        const socket = io({reconnectionDelay: 300, reconnectionDelayMax: 1500, timeout: 4000});
+        let qData = null;
+        let selectedIndices = [];
+        let sortableInstance = null;
+        let joined = null;          // details used to rejoin automatically after losing connection
+        let shownAt = 0;            // when the question appeared on screen
+        let sending = false;
+        const qImage = document.getElementById('q-image');
+        qImage.onerror = () => { qImage.style.display = 'none'; };
+
+        // Permanent phone id that lets the server recognise the player.
+        function playerToken() {
+            let t = localStorage.getItem('quiz_token');
+            if (!t) {
+                t = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+                localStorage.setItem('quiz_token', t);
+            }
+            return t;
+        }
+
+        // The answer stays in the phone's storage until the server confirms it.
+        function getPending() { try { return JSON.parse(localStorage.getItem('quiz_pending')); } catch(e) { return null; } }
+        function clearPending() { localStorage.removeItem('quiz_pending'); }
+        function sendPending() {
+            const p = getPending();
+            if (!p || sending || !socket.connected) return;
+            sending = true;
+            socket.timeout(3000).emit('submit_answer', p, (err, res) => {
+                sending = false;
+                if (err) return setTimeout(sendPending, 300);
+                if (!res.ok && res.reason === 'join') return;   // it will be sent after rejoining
+                clearPending();
+                if (qData && qData.qid === p.qid) document.getElementById('wait-msg').innerText = res.ok ? t('Sent!') : t('Too late!');
+            });
+        }
+
+        socket.on('connect', () => {
+            document.getElementById('offline-bar').style.display = 'none';
+            sending = false;
+            if (joined) join(joined.pin, joined.nickname, false);
+        });
+        socket.on('disconnect', () => { if (joined) document.getElementById('offline-bar').style.display = 'block'; });
+        socket.on('game_closed', () => { joined = null; clearPending(); location.href = '/'; });
+
+        const pinInput = document.getElementById('pin'), nickInput = document.getElementById('nickname');
+
+        // With one game on the network the nickname is enough; with more, the PIN picks the game.
+        async function findGames() {
+            if (joined) return;
+            let g;
+            try { g = await (await fetch('/games')).json(); } catch(e) { return; }
+            if (joined) return;
+            loadLanguage(g.language);
+            if (g.other) return goToGame(g.other, '');
+            pinInput.style.display = g.count > 1 ? 'block' : 'none';
+            document.getElementById('join-btn').disabled = g.count === 0;
+            document.getElementById('game-info').textContent =
+                g.count === 0 ? t('Waiting for the host to open a game...') : g.count === 1 ? g.title : t('There are several games. Enter the PIN of yours.');
+        }
+
+        function goToGame(url, pin) {
+            location.href = url + '/' + (pin ? '?pin=' + encodeURIComponent(pin) : '') + '#' + encodeURIComponent(nickInput.value);
+        }
+
+        window.onload = function() {
+            const linkPin = new URLSearchParams(location.search).get('pin');
+            pinInput.value = linkPin || '';
+            nickInput.value = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('quiz_nick') || '';
+            // Sent here by another server after entering this game's PIN: join straight away.
+            if (linkPin && location.hash.length > 1) join(linkPin, nickInput.value, false);
+            findGames();
+            setInterval(findGames, 3000);
+        };
+
+        function joinGame() {
+            const needPin = pinInput.style.display !== 'none';
+            const p = needPin ? pinInput.value.trim() : '';
+            const n = nickInput.value.trim();
+            const problem = needPin && !p ? t('Enter the PIN') : !n ? t('Enter a nickname') : '';
+            document.getElementById('error-msg').innerText = problem;
+            if (!problem) join(p, n, true);
+        }
+
+        // An automatic join may use the PIN of a game that has ended since; then it tries once more without it.
+        let lastNick = '', canRetry = false;
+        function join(pin, nick, typed) {
+            lastNick = nick; canRetry = !typed && !!pin;
+            socket.emit('player_join', {pin: pin, nickname: nick, token: playerToken()});
+        }
+
+        socket.on('other_game', d => goToGame(d.url, d.pin));
+
+        socket.on('error_msg', d => {
+            if (d.msg === 'Wrong PIN' && canRetry) return join('', lastNick, false);
+            if (joined) { joined = null; hideAll(); document.getElementById('result-overlay').style.display='none'; document.getElementById('login-area').style.display='flex'; }
+            document.getElementById('error-msg').innerText = t(d.msg);
+            findGames();    // shows the PIN field if there are several games now
+        });
+        
+        socket.on('join_success', d => { 
+            const p = d.pin;
+            const n = d.name;
+            joined = {pin:p, nickname:n, token:playerToken()};
+            if (d.phase !== 'question') clearPending();
+            document.getElementById('error-msg').innerText = '';
+            localStorage.setItem('quiz_nick', n);
+            
+            hideAll(); document.getElementById('result-overlay').style.display='none'; document.getElementById('lobby-wait').style.display='flex';
+            if(d.theme && d.theme.lobby_bg) document.body.style.backgroundImage = `url('${d.theme.lobby_bg}')`;
+            
+            const c = document.getElementById('avatar-container'); c.innerHTML='';
+            if(d.theme && d.theme.avatars) d.theme.avatars.forEach(u => { let i = document.createElement('img'); i.src=u; i.className='avatar-option' + (u === d.avatar ? ' selected' : ''); i.onclick=function(){document.querySelectorAll('.avatar-option').forEach(el=>el.classList.remove('selected'));this.classList.add('selected');socket.emit('set_avatar',{avatar_url:u})}; c.appendChild(i); });
+        });
+
+        socket.on('player_prepare', (d) => { clearPending(); if (d && d.image) new Image().src = d.image; hideAll(); document.getElementById('result-overlay').style.display='none'; document.getElementById('prepare-screen').style.display='flex'; document.body.style.backgroundImage='none'; document.body.style.backgroundColor='#6a1b9a'; });
+
+        socket.on('new_question', (data) => {
+            try {
+                // Returning to the same question keeps the original start time, so a break gives no advantage.
+                if (!qData || qData.qid !== data.question.qid) shownAt = performance.now();
+                qData = data.question;
+                document.getElementById('game-content').style.display='flex';
+                const qText = document.getElementById('q-text');
+                qText.textContent = qData.q; qText.style.display = qData.show_text ? 'block' : 'none';
+                qImage.style.display = qData.image ? 'block' : 'none';
+                if (qData.image) qImage.src = qData.image;
+                if(!qData.options) qData.options = [];
+                if(qData.options.length===0) { if(data.question.a) qData.options.push(data.question.a); if(data.question.b) qData.options.push(data.question.b); if(data.question.c) qData.options.push(data.question.c); if(data.question.d) qData.options.push(data.question.d); }
+
+                hideAll(); document.getElementById('result-overlay').style.display='none'; document.body.style.backgroundColor='#f0f8ff'; document.getElementById('game-area').style.display='flex'; document.getElementById('wait-msg').style.display='none'; document.getElementById('send-btn').style.display='none';
+                
+                const grid = document.getElementById('buttons-grid');
+                const sortList = document.getElementById('sort-list');
+                const txtCont = document.getElementById('text-input-container');
+                
+                grid.style.display='none'; sortList.style.display='none'; txtCont.style.display='none';
+                grid.innerHTML = ''; sortList.innerHTML = ''; selectedIndices = []; document.getElementById('text-ans').value = '';
+
+                if (qData.type === 'text') {
+                    txtCont.style.display = 'block'; document.getElementById('send-btn').style.display = 'block';
+                } 
+                else if (qData.type === 'sort') {
+                    sortList.style.display = 'flex';
+                    document.getElementById('send-btn').style.display = 'block';
+                    qData.options.forEach(opt => {
+                        let div = document.createElement('div'); div.className = 'sort-item'; div.innerHTML = '<span></span> <span class="sort-handle">☰</span>'; div.firstChild.textContent = opt; div.dataset.value = opt;
+                        sortList.appendChild(div);
+                    });
+                    if(sortableInstance) sortableInstance.destroy();
+                    sortableInstance = new Sortable(sortList, { animation: 150, ghostClass: 'sort-ghost', handle: '.sort-handle' });
+                }
+                else {
+                    grid.style.display = 'grid';
+                    const opts = qData.options || [];
+                    grid.className = 'grid-' + opts.length;
+                    const labels = ['A','B','C','D','E','F'];
+                    for(let i=0; i<opts.length; i++) {
+                        let btn = document.createElement('button'); btn.className = `ans-btn c-${i}` + (qData.show_text ? ' with-text' : ''); btn.innerText = qData.show_text ? opts[i] : labels[i]; btn.onclick = () => toggleBtn(i, btn);
+                        grid.appendChild(btn);
+                    }
+                }
+                const pending = getPending();
+                const waiting = pending && pending.qid === qData.qid;
+                if (data.answered || waiting) showWaiting(data.answered ? t('Sent!') : t('Sending...'));
+                if (data.answered) clearPending(); else if (waiting) sendPending();
+            } catch(e) { alert("Error: "+e); }
+        });
+
+        function toggleBtn(idx, btn) {
+            if (qData.type === 'single') {
+                selectedIndices = [idx]; document.querySelectorAll('.ans-btn').forEach(b => b.classList.remove('selected', 'dim-other')); btn.classList.add('selected'); document.querySelectorAll('.ans-btn').forEach(b => { if(b!==btn) b.classList.add('dim-other'); }); submitAnswer();
+            } else if (qData.type === 'multi') {
+                if(selectedIndices.includes(idx)) { selectedIndices = selectedIndices.filter(x => x !== idx); btn.classList.remove('selected'); } 
+                else { selectedIndices.push(idx); btn.classList.add('selected'); }
+                if(selectedIndices.length > 0) document.getElementById('send-btn').style.display='block'; else document.getElementById('send-btn').style.display='none';
+            }
+        }
+
+        function submitAnswer() {
+            const elapsed = Math.round(performance.now() - shownAt);
+            let ans = null;
+            if (qData.type === 'text') ans = document.getElementById('text-ans').value;
+            else if (qData.type === 'sort') { ans = []; document.querySelectorAll('.sort-item').forEach(item => ans.push(item.dataset.value)); } 
+            else ans = selectedIndices;
+            
+            localStorage.setItem('quiz_pending', JSON.stringify({qid: qData.qid, answer: ans, elapsed_ms: elapsed}));
+            showWaiting(t('Sending...'));
+            sendPending();
+        }
+
+        function showWaiting(text) {
+            document.getElementById('game-content').style.display='none'; document.getElementById('send-btn').style.display='none';
+            const w = document.getElementById('wait-msg'); w.style.display='flex'; w.innerText = text;
+        }
+
+        socket.on('answer_result', (data) => {
+            clearPending(); document.getElementById('send-btn').style.display='none';
+            document.getElementById('game-content').style.display='flex';
+            const ov = document.getElementById('result-overlay');
+            const txt = document.getElementById('res-text'); const sc = document.getElementById('res-score'); const cor = document.getElementById('res-correct');
+            ov.style.display = 'flex'; cor.innerText = "";
+
+            if (!data.answered) { txt.innerText = t("TIME'S UP"); ov.className = 'timeout'; sc.innerText=""; }
+            else if (data.correct) { txt.innerText = t("CORRECT!"); ov.className = 'win'; sc.innerText = "+" + data.score_gained; }
+            else if (data.matches > 0) { txt.innerText = t("ALMOST!"); ov.className = 'almost'; sc.innerText = t("You got {0} / {1}", data.matches, data.total_correct); }
+            else { txt.innerText = t("WRONG"); ov.className = 'lose'; sc.innerText = t("{0} pts", 0); if(data.correct_text) cor.innerText = t("Answer: {0}", data.correct_text); }
+        });
+
+        socket.on('player_podium_info', (data) => {
+            hideAll(); document.getElementById('result-overlay').style.display = 'none';
+            const ps = document.getElementById('podium-screen-phone'); const msg = document.getElementById('podium-msg'); const rank = document.getElementById('rank-display'); const lbl = document.getElementById('rank-lbl');
+            ps.style.display = 'flex'; msg.style.display = 'block'; rank.style.display = 'none'; lbl.style.display = 'none';
+            setTimeout(() => { msg.style.display = 'none'; rank.innerText = data.rank; rank.style.display = 'block'; lbl.style.display = 'block'; }, 3000);
+        });
+
+        function hideAll() { document.querySelectorAll('.screen').forEach(s => s.style.display = 'none'); }
+    </script>
+</body>
+</html>

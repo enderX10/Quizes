@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/page">
+
+    <ScrollView
+        android:id="@+id/start"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        android:fillViewport="true">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:padding="20dp">
+
+            <LinearLayout
+                android:id="@+id/role_panel"
+                style="@style/Panel"
+                android:layout_gravity="center">
+
+                <com.enderx.quizes.OutlinedTextView
+                    style="@style/Title"
+                    android:text="@string/title" />
+
+                <TextView
+                    style="@style/Body"
+                    android:text="@string/role_text" />
+
+                <Button
+                    android:id="@+id/player"
+                    style="@style/MainButton"
+                    android:layout_height="72dp"
+                    android:text="@string/player"
+                    android:textSize="24sp" />
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/player_text"
+                    android:textColor="@color/muted" />
+
+                <Button
+                    android:id="@+id/host"
+                    style="@style/MainButton"
+                    android:layout_height="72dp"
+                    android:layout_marginTop="22dp"
+                    android:background="@drawable/button_small"
+                    android:outlineSpotShadowColor="@color/orange"
+                    android:text="@string/host"
+                    android:textSize="24sp" />
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/host_text"
+                    android:textColor="@color/muted" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/home_panel"
+                style="@style/Panel"
+                android:layout_gravity="center"
+                android:visibility="gone">
+
+                <com.enderx.quizes.OutlinedTextView
+                    style="@style/Title"
+                    android:text="@string/title" />
+
+                <TextView
+                    android:id="@+id/status"
+                    style="@style/Body"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:minHeight="66dp"
+                    android:text="@string/status_ready" />
+
+                <ProgressBar
+                    android:id="@+id/progress"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="8dp"
+                    android:indeterminateTint="@color/blue"
+                    android:visibility="invisible" />
+
+                <Button
+                    android:id="@+id/connect"
+                    style="@style/MainButton"
+                    android:text="@string/connect" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="16dp"
+                    android:background="#EEEEEE" />
+
+                <Button
+                    android:id="@+id/demo"
+                    style="@style/SmallButton"
+                    android:text="@string/demo" />
+
+                <Button
+                    android:id="@+id/settings"
+                    style="@style/LinkButton"
+                    android:text="@string/settings" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/settings_panel"
+                style="@style/Panel"
+                android:layout_gravity="center"
+                android:visibility="gone">
+
+                <com.enderx.quizes.OutlinedTextView
+                    style="@style/Title"
+                    android:text="@string/title" />
+
+                <EditText
+                    android:id="@+id/ssid"
+                    style="@style/Field"
+                    android:hint="@string/ssid_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textNoSuggestions" />
+
+                <EditText
+                    android:id="@+id/password"
+                    style="@style/Field"
+                    android:hint="@string/password_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textVisiblePassword" />
+
+                <EditText
+                    android:id="@+id/address"
+                    style="@style/Field"
+                    android:hint="@string/address_hint"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri" />
+
+                <TextView
+                    style="@style/Body"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/settings_info"
+                    android:textColor="@color/muted"
+                    android:textSize="14sp" />
+
+                <Button
+                    android:id="@+id/save"
+                    style="@style/MainButton"
+                    android:text="@string/save" />
+
+                <Button
+                    android:id="@+id/cancel"
+                    style="@style/LinkButton"
+                    android:text="@string/cancel" />
+            </LinearLayout>
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- Shown over the running game after pressing Back. -->
+    <FrameLayout
+        android:id="@+id/leave_overlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#80000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            style="@style/Panel"
+            android:layout_gravity="center">
+
+            <TextView
+                style="@style/Body"
+                android:text="@string/leave_title"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                style="@style/Body"
+                android:layout_marginTop="8dp"
+                android:text="@string/leave_text" />
+
+            <Button
+                android:id="@+id/stay"
+                style="@style/MainButton"
+                android:text="@string/stay" />
+
+            <Button
+                android:id="@+id/leave"
+                style="@style/SmallButton"
+                android:layout_marginTop="14dp"
+                android:text="@string/leave" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

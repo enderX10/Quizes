@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quizes demo</title>
+<style>
+/* Same look as the real game (templates/index.html). */
+* { box-sizing: border-box; }
+body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f0f8ff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; color: #333; }
+#timer { height: 12px; background: #ddd; flex-shrink: 0; }
+#bar { height: 100%; width: 100%; background: #9c27b0; }
+#game { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+.glass-panel { background: rgba(255,255,255,0.95); padding: 20px; border-radius: 25px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+#info { display: flex; justify-content: space-between; font-weight: bold; color: #555; font-size: 0.9em; }
+#question { font-size: 1.4em; font-weight: bold; margin-top: 10px; }
+#buttons { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px; }
+.ans-btn { border: none; border-radius: 20px; font: 800 1.4em 'Segoe UI', sans-serif; color: white; padding: 10px; transition: 0.2s; }
+.ans-btn:active { transform: scale(0.95); }
+.c-0 { background: #ef5350; } .c-1 { background: #42a5f5; } .c-2 { background: #ffee58; color: #444; } .c-3 { background: #66bb6a; }
+#overlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; font-size: 3em; font-weight: 900; color: white; text-align: center; padding: 20px; }
+.win { background: #66bb6a; } .lose { background: #ef5350; } .timeout { background: #333; } .end { background: #311b92; }
+#details { font-size: 0.4em; background: rgba(0,0,0,0.2); padding: 10px 25px; border-radius: 30px; margin-top: 20px; }
+#next { margin-top: 50px; padding: 15px 50px; background: #2196f3; color: white; border: none; border-radius: 50px; font: bold 19px 'Segoe UI', sans-serif; width: 100%; max-width: 400px; box-shadow: 0 5px 15px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+<div id="timer"><div id="bar"></div></div>
+<div id="game">
+  <div class="glass-panel">
+    <div id="info"><span id="number"></span><span id="score"></span></div>
+    <div id="question"></div>
+  </div>
+  <div id="buttons"></div>
+</div>
+<div id="overlay" aria-live="polite"><div id="result"></div><div id="details"></div><button id="next"></button></div>
+<script>
+const QUESTIONS = [
+  ['Which planet is closest to the Sun?', ['Venus', 'Mercury', 'Mars', 'Earth'], 1],
+  ['How many sides does a hexagon have?', ['5', '6', '7', '8'], 1],
+  ['What is the capital of Poland?', ['Kraków', 'Gdańsk', 'Warsaw', 'Poznań'], 2],
+  ['Which of these animals is a mammal?', ['Dolphin', 'Shark', 'Frog', 'Eagle'], 0]];
+const TIME = 15000, $ = id => document.getElementById(id);
+let index = 0, score = 0, started = 0, open = false;
+function show() {
+  const [text, options] = QUESTIONS[index];
+  $('overlay').style.display = 'none';
+  $('question').textContent = text;
+  $('number').textContent = `Question ${index + 1}/${QUESTIONS.length}`;
+  $('score').textContent = `${score} pts`;
+  $('buttons').replaceChildren(...options.map((o, i) => {
+    const b = document.createElement('button');
+    b.className = 'ans-btn c-' + i; b.textContent = o; b.onclick = () => finish(i);
+    return b;
+  }));
+  started = performance.now(); open = true; tick();
+}
+function tick() {
+  if (!open) return;
+  const left = 1 - (performance.now() - started) / TIME;
+  $('bar').style.width = Math.max(0, left * 100) + '%';
+  if (left <= 0) finish(-1); else requestAnimationFrame(tick);
+}
+function overlay(kind, title, details, button) {
+  $('overlay').className = kind; $('overlay').style.display = 'flex';
+  $('result').textContent = title; $('details').textContent = details; $('next').textContent = button;
+}
+function finish(choice) {
+  if (!open) return;
+  open = false;
+  const [, options, right] = QUESTIONS[index];
+  const won = choice === right ? Math.round(1000 * (1.5 - (performance.now() - started) / TIME)) : 0;
+  score += won;
+  const button = index + 1 < QUESTIONS.length ? 'NEXT' : 'SEE SCORE';
+  if (won) overlay('win', 'CORRECT!', `+${won}`, button);
+  else overlay(choice < 0 ? 'timeout' : 'lose', choice < 0 ? "TIME'S UP" : 'WRONG', `Answer: ${options[right]}`, button);
+}
+$('next').onclick = () => {
+  index++;
+  if (index < QUESTIONS.length) show();
+  else if (index === QUESTIONS.length) overlay('end', 'FINISHED!', `${score} pts`, 'PLAY AGAIN');
+  else { index = 0; score = 0; show(); }
+};
+show();
+</script>
+</body>
+</html>

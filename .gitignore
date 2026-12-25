@@ -1,0 +1,21 @@
+# Private: the host's password and keys, own quizzes and themes
+data/
+quizzes/
+themes/
+
+# Made by building
+venv/
+venv-win/
+__pycache__/
+releases/
+Quizes.exe
+*.apk
+*.aab
+*.tar.gz
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore

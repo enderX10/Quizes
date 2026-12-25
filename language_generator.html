@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Language Generator</title>
+    <style>
+        *{box-sizing:border-box;}
+        body{font-family:'Segoe UI',sans-serif;background:#e3f2fd;padding:20px;max-width:900px;margin:auto;color:#333;}
+        .card{background:white;padding:20px;border-radius:15px;margin-bottom:20px;}
+        h2{margin:0 0 10px;color:#1565c0;} p{margin:0 0 12px;}
+        .text{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:center;padding:6px 0;border-top:1px solid #eee;}
+        @media(max-width:600px){.text{grid-template-columns:1fr;gap:2px;}}
+        .text.bad label{color:#d32f2f;}
+        input{width:100%;padding:10px;margin:5px 0;border-radius:5px;border:1px solid #ccc;font-size:1em;}
+        .btn{padding:14px 20px;border:none;border-radius:5px;cursor:pointer;color:white;font-weight:bold;background:#1565c0;width:100%;font-size:1em;}
+        #left{color:#555;} #error{color:#d32f2f;font-weight:bold;white-space:pre-line;margin-bottom:15px;}
+    </style>
+</head>
+<body>
+    <h1>Language Generator</h1>
+    <div class="card">
+        <label for="name">Language name:</label><input type="text" id="name" maxlength="40" placeholder="e.g. Deutsch">
+        <label for="file">Continue with an existing language file (optional):</label><input type="file" id="file" accept=".json">
+    </div>
+    <div class="card"><h2>Players see</h2><p>Keep {0} and {1}: the game puts numbers or answers there. Empty texts stay in English.</p><div id="player"></div></div>
+    <div class="card"><h2>The host's screen shows</h2><div id="host"></div></div>
+    <div id="error" role="alert"></div>
+    <p id="left"></p>
+    <button class="btn" onclick="save()">DOWNLOAD .JSON</button>
+
+    <script>
+        // The same texts as in templates/index.html, templates/host.html and app.py.
+        const PLAYER = [
+            "Nickname",
+            "PIN",
+            "JOIN",
+            "Waiting for the host to open a game...",
+            "There are several games. Enter the PIN of yours.",
+            "Enter the PIN",
+            "Enter a nickname",
+            "Wrong PIN",
+            "This nickname is already taken",
+            "There is no game yet",
+            "Connection lost, reconnecting...",
+            "Welcome!",
+            "GET READY...",
+            "Look at the screen...",
+            "Type your answer...",
+            "SEND",
+            "Sending...",
+            "Sent!",
+            "Too late!",
+            "CORRECT!",
+            "ALMOST!",
+            "WRONG",
+            "TIME'S UP",
+            "You got {0} / {1}",
+            "{0} pts",
+            "Answer: {0}",
+            "PODIUM",
+            "PLACE"];
+        const HOST = [
+            "Quiz:",
+            "Join Wi-Fi",
+            "Players: join the same Wi-Fi as this phone, then open the Quizes app or scan the code.",
+            "START GAME",
+            "Answers: {0}/{1}",
+            "MULTI",
+            "SORT",
+            "Players are typing their answers...",
+            "SHOW RESULT",
+            "LEADERBOARD",
+            "TOP 5",
+            "NEXT QUESTION",
+            "WINNERS",
+            "NEW GAME"];
+        const inputs = {};
+
+        function addTexts(box, texts) {
+            texts.forEach((text, i) => {
+                const row = document.createElement('div'), label = document.createElement('label'), input = document.createElement('input');
+                row.className = 'text'; label.textContent = text; label.htmlFor = input.id = box + i;
+                input.type = 'text'; input.maxLength = 200; input.oninput = countLeft;
+                row.append(label, input); document.getElementById(box).append(row);
+                inputs[text] = input;
+            });
+        }
+        function countLeft() {
+            const left = Object.values(inputs).filter(i => !i.value.trim()).length;
+            document.getElementById('left').textContent = left ? `Not translated yet: ${left}` : 'Everything is translated.';
+        }
+        addTexts('player', PLAYER); addTexts('host', HOST); countLeft();
+
+        document.getElementById('file').onchange = async e => {
+            const file = e.target.files[0], error = document.getElementById('error');
+            if (!file) return;
+            error.textContent = '';
+            try {
+                const data = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+                if (!data.texts || typeof data.texts !== 'object') throw new Error();
+                document.getElementById('name').value = data.name || '';
+                for (const [text, input] of Object.entries(inputs)) input.value = typeof data.texts[text] === 'string' ? data.texts[text] : '';
+                countLeft();
+            } catch (x) { error.textContent = 'This is not a language file.'; }
+        };
+
+        const marks = text => (text.match(/\{\d\}/g) || []).sort().join();
+
+        function save() {
+            const name = document.getElementById('name').value.trim(), texts = {}, problems = [];
+            if (!name) problems.push('Enter the language name.');
+            for (const [text, input] of Object.entries(inputs)) {
+                const own = input.value.trim(), bad = own && marks(own) !== marks(text);
+                input.parentElement.classList.toggle('bad', !!bad);
+                if (bad) problems.push(`“${text}”: use ${marks(text) || 'no {0}'} exactly as in English.`);
+                if (own) texts[text] = own;
+            }
+            if (!Object.keys(texts).length) problems.push('Translate at least one text.');
+            document.getElementById('error').textContent = problems.join('\n');
+            if (problems.length) return;
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify({name, texts}, null, 2)], {type: 'application/json'}));
+            a.download = (name.replace(/[^\p{L}\p{N}_-]+/gu, '_') || 'language') + '.json'; a.click();
+        }
+    </script>
+</body>
+</html>

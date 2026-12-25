@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Quiz Generator</title>
+    <style>
+        body{font-family:'Segoe UI',sans-serif;background:#e3f2fd;padding:20px;max-width:900px;margin:auto;}
+        .card{background:white;padding:20px;border-radius:15px;margin-bottom:20px;}
+        .q-block{border-left:6px solid #2196f3;background:#fafafa;padding:20px;margin-bottom:20px;border-radius:8px;}
+        .row{display:flex;gap:10px;margin-bottom:10px;} .col{flex:1;}
+        *{box-sizing:border-box;}
+        input,select{width:100%;padding:8px;margin:5px 0;border-radius:5px;border:1px solid #ccc;}
+        .btn{padding:10px 20px;border:none;border-radius:5px;cursor:pointer;color:white;font-weight:bold;}
+        .btn-add{background:#4caf50;width:100%;} .btn-save{background:#1565c0;width:100%;margin-top:20px;}
+        .btn-del{background:#ef5350;float:right;}
+        .img-preview{display:none;align-items:center;gap:15px;margin:5px 0;}
+        .img-preview img{max-width:220px;max-height:140px;border-radius:8px;border:1px solid #ccc;}
+        .btn-img-del{background:#78909c;}
+        #error{color:#d32f2f;font-weight:bold;white-space:pre-line;margin-top:15px;}
+    </style>
+</head>
+<body>
+    <h1>Quiz Generator</h1>
+    <div class="card"><label>Name:</label><input type="text" id="quizTitle" value="My_Quiz"></div>
+    <div id="questions-container"></div>
+    <button class="btn btn-add" onclick="addQuestion()">+ Add Question</button>
+    <button class="btn btn-save" onclick="downloadQuiz()">DOWNLOAD .JSON</button>
+    <div id="error" role="alert"></div>
+
+    <script>
+        function addQuestion() {
+            const div = document.createElement('div'); div.className = 'q-block';
+            div.innerHTML = `
+                <button class="btn btn-del" onclick="this.parentElement.remove()">Remove</button>
+                <label>Question:</label><input type="text" class="inp-q" required>
+                <div class="row">
+                    <div class="col"><label>Type:</label>
+                        <select class="inp-type" onchange="updateInterface(this)">
+                            <option value="single">Single choice</option>
+                            <option value="multi">Multiple choice</option>
+                            <option value="sort">Put in order</option>
+                            <option value="text">Type the answer</option>
+                        </select>
+                    </div>
+                    <div class="col col-count"><label>Options:</label>
+                        <select class="inp-count" onchange="updateInterface(this)">
+                            <option value="2">2</option><option value="4" selected>4</option><option value="6">6</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col"><label>Time (s):</label><input type="number" class="inp-time" value="20"></div>
+                    <div class="col"><label>Points:</label><input type="number" class="inp-points" value="1000"></div>
+                </div>
+                <label>Image (optional):</label>
+                <input type="file" class="inp-image" accept="image/*" onchange="setImage(this)">
+                <div class="img-preview"><img alt=""><button class="btn btn-img-del" onclick="clearImage(this)">Remove image</button></div>
+                <div class="answers-area"></div>
+            `;
+            document.getElementById('questions-container').appendChild(div);
+            updateInterface(div.querySelector('.inp-type'));
+        }
+
+        function updateInterface(el) {
+            const block = el.closest('.q-block');
+            const type = block.querySelector('.inp-type').value;
+            const count = parseInt(block.querySelector('.inp-count').value);
+            const area = block.querySelector('.answers-area');
+            const colCount = block.querySelector('.col-count');
+
+            if(type==='text') {
+                colCount.style.visibility='hidden';
+                area.innerHTML=`<label>Correct answers (separated by commas):</label><input type="text" class="inp-text-correct" placeholder="e.g. Poland, PL">`;
+            } else {
+                colCount.style.visibility='visible';
+                const group = 'grp_' + Math.random();
+                let html = (type==='sort') ? '<div style="color:#1565c0;font-weight:bold;margin-bottom:5px;">Enter in the CORRECT order (first to last):</div>' : '<label>Options (tick the correct ones):</label>';
+                for(let i=0; i<count; i++) {
+                    let chk = (type==='sort') ? '' : `<input type="${type==='single'?'radio':'checkbox'}" name="${group}" class="correct-chk" value="${i}" style="width:20px;">`;
+                    html += `<div style="display:flex;align-items:center;gap:5px;"><span style="font-weight:bold;">${i+1}.</span><input type="text" class="inp-opt" required>${chk}</div>`;
+                }
+                area.innerHTML = html;
+            }
+        }
+
+        const IMAGE_SIZE = 1000;   // longest side in pixels, the same as in the game
+
+        // The image is shrunk and stored inside the quiz file, so there is only one file to upload.
+        async function setImage(input) {
+            const block = input.closest('.q-block'), file = input.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file), img = new Image();
+            try {
+                img.src = url;
+                await img.decode();
+                const scale = Math.min(1, IMAGE_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = 'white'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                block.imageData = canvas.toDataURL('image/jpeg', 0.85);
+                block.querySelector('.img-preview img').src = block.imageData;
+                block.querySelector('.img-preview').style.display = 'flex';
+            } catch (e) {
+                clearImage(input);
+                alert('This image could not be opened. Use a JPG, PNG or WebP file.');
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
+
+        function clearImage(el) {
+            const block = el.closest('.q-block');
+            block.imageData = null;
+            block.querySelector('.inp-image').value = '';
+            block.querySelector('.img-preview').style.display = 'none';
+            block.querySelector('.img-preview img').removeAttribute('src');
+        }
+
+        // The game skips questions without a correct answer, so point them out here.
+        function findProblems(qs) {
+            const problems = qs.length ? [] : ['Add at least one question.'];
+            qs.forEach((q, i) => {
+                if (!q.q.trim()) problems.push(`Question ${i + 1}: enter the question.`);
+                if (q.options.some(o => !o.trim())) problems.push(`Question ${i + 1}: fill in every option.`);
+                if (!q.correct.length) problems.push(`Question ${i + 1}: choose a correct answer.`);
+                if (!(q.time > 0) || !(q.points >= 0)) problems.push(`Question ${i + 1}: check the time and points.`);
+            });
+            return problems;
+        }
+
+        function downloadQuiz() {
+            let qs = [];
+            document.querySelectorAll('.q-block').forEach(b => {
+                let type = b.querySelector('.inp-type').value;
+                let q = {
+                    q: b.querySelector('.inp-q').value,
+                    type: type,
+                    time: parseInt(b.querySelector('.inp-time').value),
+                    points: parseInt(b.querySelector('.inp-points').value),
+                    options: [], correct: []
+                };
+                if (b.imageData) q.image = b.imageData;
+                if(type==='text') {
+                    q.correct = b.querySelector('.inp-text-correct').value.split(',').map(s=>s.trim()).filter(s=>s);
+                } else {
+                    b.querySelectorAll('.inp-opt').forEach((opt, i) => {
+                        q.options.push(opt.value);
+                        if(type!=='sort') { if(b.querySelectorAll('.correct-chk')[i].checked) q.correct.push(i); }
+                    });
+                    if(type==='sort') q.correct = [...q.options]; // For ordering, the original order is the correct one
+                }
+                qs.push(q);
+            });
+            const problems = findProblems(qs);
+            document.getElementById('error').textContent = problems.join('\n');
+            if (problems.length) return;
+            const title = document.getElementById('quizTitle').value.trim() || 'Quiz';
+            const blob = new Blob([JSON.stringify({title:title, questions:qs},null,2)], {type:"application/json"});
+            const a = document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=title.replace(/[^\p{L}\p{N}_-]+/gu, '_') + '.json'; a.click();
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game Host</title>
+    <link rel="icon" href="/static/icon.svg">
+    <link rel="apple-touch-icon" href="/static/icon-180.png">
+    <script src="/static/lib/socket.io-4.7.2.min.js"></script>
+    <script src="/language.js"></script>
+    <script src="/static/lang.js"></script>
+    <script src="/static/lib/confetti-1.6.0.min.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; text-align: center; margin: 0; padding: 0; background: white; color: #333; overflow: hidden; width: 100vw; height: 100vh; }
+        .screen { display: none; height: 100vh; width: 100vw; flex-direction: column; justify-content: center; align-items: center; padding: 20px; box-sizing: border-box; }
+        #status-dot { width: 15px; height: 15px; border-radius: 50%; background: red; position: fixed; top: 10px; right: 10px; z-index: 2000; }
+        #music-btn { position: absolute; top: 20px; left: 20px; z-index: 1000; width: 50px; height: 50px; border-radius: 50%; background: rgba(0,0,0,0.3); color: white; border: 2px solid rgba(255,255,255,0.7); font-size: 24px; cursor: pointer; display: none; justify-content: center; align-items: center; }
+        .pin-box { background: #e3f2fd; padding: 5px 50px; border-radius: 50px; font-size: 4em; font-weight: 800; color: #1565c0; margin: 10px 0; }
+        .player-badge { background: #4caf50; color: white; padding: 8px 20px 8px 8px; border-radius: 30px; margin: 10px; display: inline-flex; align-items: center; gap: 10px; font-size: 1.5em; font-weight: bold; animation: pop 0.3s; }
+        .mini-avatar { width: 40px; height: 40px; border-radius: 50%; background: white; object-fit: cover; border: 2px solid white; }
+        button.ctrl-btn { margin-top: 30px; padding: 15px 40px; font-size: 1.5em; background: #333; color: white; border: none; border-radius: 10px; cursor: pointer; }
+        
+        #countdown-screen { background: #2196f3; color: white; position: fixed; top:0; left:0; width:100%; height:100%; z-index: 999; }
+        #countdown-number { font-size: 15em; font-weight: bold; animation: pulse 0.8s infinite; }
+        #timer-container { width: 100%; height: 20px; background: rgba(255,255,255,0.3); position: absolute; top:0; left:0; }
+        #timer-bar { height: 100%; background: #9c27b0; width: 100%; }
+        
+        #q-text { font-size: 3em; margin-bottom: 30px; font-weight: bold; color: white; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+        #multi-badge { background: #ff9800; color: white; padding: 5px 15px; border-radius: 10px; font-size: 0.4em; vertical-align: middle; display:none; margin-left: 10px;}
+        
+        #options-container { width: 95%; max-width: 1600px; display: grid; gap: 20px; height: 60%; }
+        #q-image { display: none; max-width: 80%; max-height: 32vh; object-fit: contain; border-radius: 20px; margin-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+        #options-container.with-image { height: 38%; }
+        #options-container.with-image .opt-box { padding: 10px; font-size: 1.6em; }
+        #answer-count { position: absolute; top: 35px; right: 40px; font-size: 1.6em; font-weight: bold; color: white; background: rgba(0,0,0,0.5); padding: 8px 20px; border-radius: 30px; }
+        #game-screen { background-color: #37474f; }
+        .qr-row { display: flex; gap: 40px; justify-content: center; }
+        .qr-card { background: white; color: #333; padding: 12px 20px; border-radius: 20px; font-weight: bold; box-shadow: 0 5px 20px rgba(0,0,0,0.25); }
+        .qr-card svg { display: block; margin: 0 auto 6px; height: 24vh; width: 24vh; }
+        #players-list { max-height: 25vh; overflow-y: auto; }
+        .player-badge.offline { opacity: 0.4; }
+        .warnings { background: #fff3e0; color: #b23c00; padding: 8px 20px; border-radius: 10px; margin: 8px; }
+        .grid-2 { grid-template-columns: 1fr 1fr; }
+        .grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+        .grid-3 { grid-template-columns: 1fr; grid-auto-rows: 1fr; }
+        .grid-5, .grid-6 { grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; }
+        .grid-sort { display: flex; flex-direction: column; gap: 15px; height: auto !important; width: 60% !important; margin: auto;}
+        
+        .opt-box { padding: 20px; font-size: 2em; color: white; border-radius: 20px; position: relative; font-weight: bold; text-shadow: 0 2px 2px rgba(0,0,0,0.2); display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box;}
+        .opt-box.sort-bar { height: auto; padding: 15px; background: #2196f3; justify-content: flex-start; text-align: left; }
+        .c-0 { background: #ef5350; } .c-1 { background: #42a5f5; } .c-2 { background: #ffee58; color:#444; text-shadow:none;} .c-3 { background: #66bb6a; } .c-4 { background: #ab47bc; } .c-5 { background: #ff7043; }
+        .highlight { border: 8px solid #fff; opacity: 1 !important; transform: scale(1.02); z-index: 10; box-shadow: 0 0 30px rgba(255,255,255,0.8); }
+        .dimmed { opacity: 0.3; }
+        
+        #text-answer-display { font-size: 4em; color: #4caf50; font-weight: 900; background: white; padding: 40px 80px; border-radius: 50px; display: none; box-shadow: 0 20px 50px rgba(0,0,0,0.5); animation: pop 0.5s; }
+        .type-text-waiting { font-size: 2.5em; color: white; font-weight: bold; background: rgba(0,0,0,0.5); padding: 60px; border-radius: 30px; display: flex; flex-direction: column; align-items: center; gap: 20px; backdrop-filter: blur(10px); border: 2px solid rgba(255,255,255,0.2); animation: float 3s ease-in-out infinite; }
+        
+        #leaderboard-screen, #podium-screen { background: #46178f; color: white; position: fixed; top:0; left:0; width:100%; height:100%; z-index: 998; }
+        .lb-entry { background: rgba(255,255,255,0.2); margin: 10px auto; padding: 20px; width: 70%; font-size: 2.5em; display: flex; justify-content: space-between; border-radius: 15px; backdrop-filter: blur(5px); }
+        .podium-container { display: flex; align-items: flex-end; justify-content: center; height: 60%; width: 80%; gap: 20px; }
+        .podium-step { width: 25%; text-align: center; color: white; font-weight: bold; border-radius: 15px 15px 0 0; display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); transform-origin: bottom; transform: scaleY(0); }
+        .silver { height: 65%; background: #e0e0e0; color: #444; animation: growUp 0.8s ease-out 0.5s forwards; }
+        .bronze { height: 45%; background: #cd7f32; color: #fff; animation: growUp 0.8s ease-out 0.5s forwards; }
+        .gold   { height: 85%; background: #ffd700; color: #5a4a00; animation: growUp 1.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) 1.5s forwards; z-index: 10; border: 4px solid white; }
+        .p-content { transform: scaleY(1); } .p-name { font-size: 2.5em; margin-bottom: 10px; } .p-score { font-size: 1.8em; background: rgba(0,0,0,0.3); padding: 5px 20px; border-radius: 20px; display: inline-block;}
+        
+        #lobby h1 { font-size:3em; margin:0 0 10px 0; color: white; text-shadow: 0 4px 15px rgba(0,0,0,0.8); }
+
+        {% if theme.lobby_bg %} #lobby { background-image: url('{{ theme.lobby_bg }}'); background-size: cover; background-position: center; } {% endif %}
+        {% if theme.game_bg %} #game-screen, #leaderboard-screen, #podium-screen { background-image: url('{{ theme.game_bg }}'); background-size: cover; background-position: center; } {% endif %}
+        #hint { background: white; color: #333; padding: 8px 16px; border-radius: 12px; margin: 10px 0; font-weight: bold; }
+
+        /* When a phone hosts the game */
+        @media (max-width: 700px) {
+            .screen { padding: 14px; }
+            #lobby { justify-content: flex-start; padding-top: 24px; background-color: #1976d2; }
+            #lobby h1 { font-size: 1.5em; padding: 0 50px; overflow-wrap: anywhere; }
+            .pin-box { font-size: 2.4em; padding: 2px 34px; margin: 4px 0; }
+            .qr-card { padding: 10px; font-size: 0.85em; }
+            .qr-card svg { width: 26vh; height: 26vh; }
+            #hint { font-size: 0.85em; }
+            #players-list { flex: 1; min-height: 0; max-height: none; width: 100%; }
+            .player-badge { font-size: 1em; margin: 4px; padding: 5px 14px 5px 6px; gap: 6px; min-height: 26px; }
+            .mini-avatar { width: 26px; height: 26px; }
+            button.ctrl-btn { font-size: 1.15em; padding: 14px 20px; margin-top: 14px; width: 100%; max-width: 420px; border-radius: 50px; flex-shrink: 0; }
+            #music-btn { top: 12px; left: 12px; width: 42px; height: 42px; font-size: 18px; }
+            #countdown-number { font-size: 9em; }
+            #q-text { font-size: 1.4em; margin: 50px 0 14px; overflow-wrap: anywhere; }
+            #multi-badge { font-size: 0.6em; }
+            #q-image { max-width: 100%; max-height: 28vh; margin-bottom: 12px; border-radius: 12px; }
+            #answer-count { top: 28px; right: 14px; font-size: 1em; padding: 5px 14px; }
+            #options-container, #options-container.with-image { width: 100%; gap: 10px; flex: 1; min-height: 0; height: auto; }
+            .opt-box, #options-container.with-image .opt-box { font-size: 1.1em; padding: 8px; border-radius: 14px; overflow: hidden; overflow-wrap: anywhere; min-width: 0; }
+            .grid-5, .grid-6 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr 1fr; }
+            .grid-sort { width: 100% !important; margin: 0; overflow-y: auto; }
+            .opt-box.sort-bar { flex-shrink: 0; }
+            .highlight { border-width: 5px; transform: none; }
+            .type-text-waiting { font-size: 1.2em; padding: 30px; }
+            #text-answer-display { font-size: 1.8em; padding: 20px 30px; overflow-wrap: anywhere; }
+            .lb-entry { width: 92%; box-sizing: border-box; font-size: 1.15em; padding: 14px; margin: 8px auto; }
+            #podium-screen h1 { font-size: 2.4em !important; }
+            .podium-container { width: 100%; height: 55%; gap: 8px; }
+            .podium-step { width: 32%; min-width: 0; padding-bottom: 12px; }
+            .p-name { font-size: 1.1em; overflow-wrap: anywhere; } .p-score { font-size: 1em; padding: 4px 10px; }
+            .p-content img { width: 56px !important; height: 56px !important; border-width: 3px !important; }
+        }
+        @keyframes growUp { from { transform: scaleY(0); } to { transform: scaleY(1); } } @keyframes pop { 0% { transform: scale(0); } 100% { transform: scale(1); } } @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } } @keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-20px); } 100% { transform: translateY(0px); } }
+    </style>
+</head>
+<body>
+    <div id="status-dot"></div>
+    {% if theme.music %}
+    <button id="music-btn" onclick="toggleMusic()">🎵</button>
+    <audio id="bg-music" loop><source src="{{ theme.music }}" type="audio/mpeg"></audio>
+    <script> document.getElementById('music-btn').style.display = 'flex'; function toggleMusic() { var a = document.getElementById('bg-music'); var b = document.getElementById('music-btn'); if(a.paused){ a.play(); b.innerHTML="🔇"; b.style.background="rgba(0,0,0,0.6)"; } else { a.pause(); b.innerHTML="🎵"; b.style.background="rgba(0,0,0,0.3)"; } } </script>
+    {% endif %}
+
+    <div id="lobby" class="screen" style="display:flex;">
+        <h1><span data-t>Quiz:</span> {{ title }}</h1>
+        <div class="pin-box">{{ pin }}</div>
+        {% for w in warnings %}<div class="warnings">{{ w }}</div>{% endfor %}
+        <div class="qr-row">
+            {% if wifi_qr %}<div class="qr-card">{{ wifi_qr|safe }}1. <span data-t>Join Wi-Fi</span> “{{ wifi_name }}”</div>{% endif %}
+            <div class="qr-card">{{ url_qr|safe }}{% if wifi_qr %}2. {% endif %}{{ url }}</div>
+        </div>
+        {% if hint %}<div id="hint" data-t>{{ hint }}</div>{% endif %}
+        <div id="players-list"></div>
+        <button class="ctrl-btn" onclick="startGame()" data-t>START GAME</button>
+    </div>
+
+    <div id="countdown-screen" style="display:none; flex-direction:column; justify-content:center; align-items:center;">
+        <div id="countdown-number">3</div>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div id="timer-container"><div id="timer-bar"></div></div>
+        <div id="answer-count"></div>
+        <h2 id="q-text">Question... <span id="multi-badge">MULTI</span></h2>
+        
+        <img id="q-image" alt="">
+        <div id="options-container"></div>
+        <div id="text-answer-display"></div>
+
+        <button id="reveal-btn" class="ctrl-btn" onclick="revealManual()" data-t>SHOW RESULT</button>
+        <button id="lb-btn" class="ctrl-btn" style="display:none; background:#1976d2;" onclick="showLeaderboard()" data-t>LEADERBOARD</button>
+    </div>
+
+    <div id="leaderboard-screen" class="screen"><h1 data-t>TOP 5</h1><div id="lb-list" style="width: 100%;"></div><button class="ctrl-btn" style="background: white; color: #46178f;" onclick="nextFromLb()" data-t>NEXT QUESTION</button></div>
+    <div id="podium-screen" class="screen"><h1 style="font-size: 5em; text-shadow: 0 0 20px #000; margin-bottom: 0;" data-t>WINNERS</h1><div class="podium-container"><div id="place-2" class="podium-step silver"></div><div id="place-1" class="podium-step gold"></div><div id="place-3" class="podium-step bronze"></div></div><button class="ctrl-btn" onclick="location.href='/setup'" data-t>NEW GAME</button></div>
+
+    <script>
+        let socket = null;
+        let countdownInterval;
+        const img = document.getElementById('q-image');
+        img.onerror = () => showImage(null);
+
+        // Nicknames and answers are typed by people, so they must never reach the page as HTML.
+        function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML.replace(/"/g, '&quot;'); }
+        function showImage(url) {
+            if (url) img.src = url; else img.removeAttribute('src');
+            img.style.display = url ? 'block' : 'none';
+            document.getElementById('options-container').classList.toggle('with-image', !!url);
+        }
+
+        try {
+            socket = io(); 
+            const dot = document.getElementById('status-dot');
+            socket.on('connect', () => { dot.style.background = "#0f0"; socket.emit('host_join'); });
+            socket.on('disconnect', () => { dot.style.background = "red"; });
+
+            socket.on('update_player_list', (players) => {
+                const list = document.getElementById('players-list'); list.innerHTML = '';
+                players.forEach(p => {
+                    const badge = document.createElement('div'); badge.className = 'player-badge' + (p.online ? '' : ' offline');
+                    let av = p.avatar ? `<img src="${esc(p.avatar)}" class="mini-avatar">` : '';
+                    badge.innerHTML = av + esc(p.name); list.appendChild(badge);
+                });
+            });
+
+            socket.on('show_countdown', (data) => {
+                if (data.image) new Image().src = data.image;
+                const audio = document.getElementById('bg-music'); const btn = document.getElementById('music-btn');
+                if(audio) { audio.pause(); if(btn) btn.style.display = 'none'; }
+                document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+                document.getElementById('countdown-screen').style.display = 'flex';
+                let count = data.seconds; document.getElementById('countdown-number').innerText = count;
+                clearInterval(countdownInterval);
+                countdownInterval = setInterval(() => { count--; if(count>0) document.getElementById('countdown-number').innerText=count; else clearInterval(countdownInterval); }, 1000);
+            });
+
+            socket.on('answer_count', (d) => { document.getElementById('answer-count').innerText = t('Answers: {0}/{1}', d.answered, d.total); });
+
+            socket.on('new_question', (data) => {
+                clearInterval(countdownInterval);
+                document.getElementById('countdown-screen').style.display = 'none';
+                hideAll();
+                document.getElementById('game-screen').style.display = 'flex';
+                const q = data.question;
+                
+                document.getElementById('q-text').childNodes[0].nodeValue = q.q + " ";
+                document.getElementById('multi-badge').innerText = (q.type==='multi'?t('MULTI'): (q.type==='sort'?t('SORT'):''));
+                document.getElementById('multi-badge').style.display = (q.type === 'multi' || q.type==='sort') ? 'inline-block' : 'none';
+                document.getElementById('reveal-btn').style.display = 'inline-block';
+                document.getElementById('lb-btn').style.display = 'none';
+                document.getElementById('text-answer-display').style.display = 'none';
+
+                const container = document.getElementById('options-container');
+                container.innerHTML = '';
+
+                if (q.type === 'text') {
+                    container.className = 'grid-text';
+                    container.innerHTML = `<div class="type-text-waiting"><div class="typing-icon">⌨️</div><div>${esc(t('Players are typing their answers...'))}</div></div>`;
+                } 
+                else if (q.type === 'sort') {
+                    container.className = 'grid-sort';
+                    const opts = q.options;
+                    opts.forEach((txt, i) => {
+                        let div = document.createElement('div');
+                        div.className = 'opt-box sort-bar';
+                        div.innerHTML = `<span style="margin-right:20px; font-weight:normal;">?</span> ${esc(txt)}`;
+                        container.appendChild(div);
+                    });
+                }
+                else {
+                    const opts = q.options;
+                    container.className = 'grid-' + opts.length; 
+                    opts.forEach((txt, i) => {
+                        let div = document.createElement('div');
+                        div.className = `opt-box c-${i}`;
+                        div.id = `box-${i}`;
+                        div.innerText = txt;
+                        container.appendChild(div);
+                    });
+                }
+
+                showImage(q.image);
+                const bar = document.getElementById('timer-bar');
+                bar.style.transition = 'none'; bar.style.width = (100 * q.time / q.full_time) + '%'; void bar.offsetWidth; 
+                bar.style.transition = `width ${q.time}s linear`; bar.style.width = '0%';
+            });
+
+            socket.on('reveal_host', (data) => {
+                document.getElementById('timer-bar').style.width = document.getElementById('timer-bar').offsetWidth + 'px';
+                document.getElementById('reveal-btn').style.display = 'none';
+                document.getElementById('lb-btn').style.display = 'inline-block';
+
+                const container = document.getElementById('options-container');
+
+                if (data.type === 'text') {
+                    const txtDiv = document.getElementById('text-answer-display');
+                    txtDiv.innerText = data.correct[0].toUpperCase(); 
+                    txtDiv.style.display = 'block';
+                    container.innerHTML = ''; 
+                } 
+                else if (data.type === 'sort') {
+                    container.className = 'grid-sort';
+                    container.classList.toggle('with-image', img.style.display === 'block');
+                    container.innerHTML = '';
+                    const correctList = data.correct;
+                    correctList.forEach((txt, i) => {
+                        let div = document.createElement('div');
+                        div.className = 'opt-box sort-bar';
+                        div.style.background = '#4caf50';
+                        div.innerHTML = `<span style="margin-right:20px;">${i+1}.</span> ${esc(txt)}`;
+                        container.appendChild(div);
+                    });
+                }
+                else {
+                    const correctIndices = data.correct.map(Number);
+                    const boxes = container.children;
+                    for (let i=0; i<boxes.length; i++) {
+                        if (correctIndices.includes(i)) boxes[i].classList.add('highlight');
+                        else boxes[i].classList.add('dimmed');
+                    }
+                }
+            });
+
+            socket.on('show_leaderboard', (data) => {
+                hideAll(); document.getElementById('leaderboard-screen').style.display = 'flex';
+                const list = document.getElementById('lb-list'); list.innerHTML = '';
+                data.players.forEach((p, i) => {
+                    let av = p.avatar ? `<img src="${esc(p.avatar)}" class="mini-avatar" style="vertical-align:middle; margin-right:15px; width:60px; height:60px; border-width:3px;">` : '';
+                    list.innerHTML += `<div class="lb-entry"><span>${i+1}. ${av}${esc(p.name)}</span> <span style="font-weight:bold; color:#ffeb3b;">${p.score}</span></div>`;
+                });
+            });
+
+            socket.on('show_podium', (data) => {
+                hideAll(); document.getElementById('podium-screen').style.display = 'flex';
+                const p = data.players;
+                const gen = (pl) => { let im = pl.avatar?`<img src="${esc(pl.avatar)}" style="width:100px; height:100px; border-radius:50%; border:5px solid white; display:block; margin:0 auto 10px auto; box-shadow: 0 5px 15px rgba(0,0,0,0.3);">`:''; return `<div class="p-content">${im}<div class="p-name">${esc(pl.name)}</div><div class="p-score">${pl.score}</div></div>`};
+                if(p[0]) document.getElementById('place-1').innerHTML=gen(p[0]); else document.getElementById('place-1').style.display='none';
+                if(p[1]) document.getElementById('place-2').innerHTML=gen(p[1]); else document.getElementById('place-2').style.visibility='hidden';
+                if(p[2]) document.getElementById('place-3').innerHTML=gen(p[2]); else document.getElementById('place-3').style.visibility='hidden';
+                setTimeout(shootConfetti, 2500);
+            });
+
+        } catch (e) { alert("Err: " + e.message); }
+
+        function startGame() { if(socket) socket.emit('start_game'); }
+        function revealManual() { socket.emit('reveal_request'); }
+        function showLeaderboard() { socket.emit('leaderboard_request'); }
+        function nextFromLb() { socket.emit('next_question_from_leaderboard'); }
+        function hideAll() { document.querySelectorAll('.screen').forEach(s => s.style.display = 'none'); }
+        function shootConfetti() { const end = Date.now() + 3000; (function f() { confetti({particleCount:5, angle:60, spread:55, origin:{x:0}}); confetti({particleCount:5, angle:120, spread:55, origin:{x:1}}); if(Date.now()<end) requestAnimationFrame(f); }()); }
+    </script>
+</body>
+</html>
